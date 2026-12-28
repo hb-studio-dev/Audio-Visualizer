@@ -1,8 +1,7 @@
 import { AudioAnalyser } from "./audio/audioAnalyser.js?v=band-separation-v1";
 import { AudioSelector } from "./audio/audioSelector.js?v=fast-audio-v1";
-import { SettingsMenu } from "./ui/settingsMenu.js?v=band-separation-v1";
-// Replace this import to load a different visualizer.
-import { createVisualizer } from "./visualizers/particle-wave-gravity.js?v=fast-audio-v1";
+import { SettingsMenu } from "./ui/settingsMenu.js?v=city-v2";
+import { visualizers } from "./visualizers/catalog.js?v=city-v2";
 
 const $ = (id) => document.getElementById(id);
 const initial = $("initialDeviceSelect");
@@ -10,7 +9,14 @@ const settings = $("settingsDeviceSelect");
 const selector = new AudioSelector([initial, settings]);
 const analyser = new AudioAnalyser();
 const menu = new SettingsMenu((values) => analyser.setSettings(values));
-const renderer = createVisualizer($("visualizerMount"));
+const mount = $("visualizerMount");
+const picker = $("visualizerScreen");
+const tiles = $("visualizerTiles");
+const pickerStatus = $("visualizerStatus");
+const back = $("pickerBack");
+let renderer = null;
+let active = null;
+let selectionId = 0;
 
 const permissionStep = $("permissionStep");
 const permissionStatus = $("permissionStatus");
@@ -24,6 +30,7 @@ let permissionStream = null;
 let permissionRequestId = 0;
 let permissionGranted = false;
 let sourceChangeBusy = false;
+let connectedDeviceId = null;
 
 const fullscreenRoot = $("visualizerRoot");
 const fullscreenButton = $("fullscreenButton");
@@ -81,7 +88,79 @@ showControls();
 let running = false;
 let lastTime = 0;
 let rafId = 0;
-let visualizerErrorLogged = false;
+
+for (const entry of visualizers) {
+  const tile = document.createElement("button");
+  tile.type = "button";
+  tile.className = "visualizer-tile";
+  const image = document.createElement("img");
+  image.src = entry.thumbnail;
+  image.alt = "";
+  const label = document.createElement("span");
+  label.textContent = entry.name;
+  tile.append(image, label);
+  tile.addEventListener("click", () => chooseVisualizer(entry));
+  tiles.append(tile);
+}
+
+function showPicker(message = "") {
+  menu.setOpen(false);
+  picker.classList.remove("is-hidden");
+  pickerStatus.textContent = message;
+  back.querySelector("span").textContent = active ? `Resume ${active.name}` : "Audio source";
+  for (const [index, tile] of Array.from(tiles.children).entries()) {
+    tile.setAttribute("aria-current", String(visualizers[index] === active));
+  }
+  (tiles.querySelector('[aria-current="true"]') || tiles.firstElementChild)?.focus();
+}
+
+function resumeVisualizer() {
+  picker.classList.add("is-hidden");
+  $("currentVisualizer").textContent = active.name;
+  lastTime = 0;
+  showControls();
+  $("menuButton").focus({ preventScroll: true });
+}
+
+function releaseVisualizer() {
+  try {
+    renderer?.dispose();
+  } finally {
+    renderer = null;
+    active = null;
+    mount.replaceChildren();
+  }
+}
+
+async function chooseVisualizer(entry) {
+  // A slow import must not override a later choice or a return to the previous screen.
+  const id = ++selectionId;
+  if (entry === active) return resumeVisualizer();
+  pickerStatus.textContent = `Loading ${entry.name}…`;
+  try {
+    const { createVisualizer } = await entry.load();
+    if (id !== selectionId) return;
+    releaseVisualizer();
+    renderer = createVisualizer(mount);
+    active = entry;
+    resumeVisualizer();
+  } catch (error) {
+    if (id !== selectionId) return;
+    console.error("Could not start visualizer:", error);
+    if (!renderer) mount.replaceChildren();
+    showPicker(`Could not start ${entry.name}. Check your connection and WebGL 2 support, or select another visualizer.`);
+  }
+}
+
+$("changeVisualizer").addEventListener("click", () => showPicker());
+back.addEventListener("click", () => {
+  ++selectionId;
+  if (active) return resumeVisualizer();
+  picker.classList.add("is-hidden");
+  $("sourceScreen").classList.remove("is-hidden");
+  initial.focus();
+});
+
 function render(time) {
   if (!running) return;
   rafId = requestAnimationFrame(render);
@@ -99,13 +178,14 @@ function render(time) {
   } catch (error) {
     console.error("Input meter update error:", error);
   }
+  if (!renderer || !picker.classList.contains("is-hidden")) return;
   try {
     renderer.update(analysis, dt);
   } catch (error) {
-    if (!visualizerErrorLogged) {
-      console.error("Visualizer render error (audio meters continue):", error);
-      visualizerErrorLogged = true;
-    }
+    console.error("Visualizer render error:", error);
+    const name = active.name;
+    releaseVisualizer();
+    showPicker(`${name} stopped. Try again or select another visualizer.`);
   }
 }
 
@@ -232,6 +312,7 @@ async function selectStream(deviceId) {
       console.warn("Could not refresh audio inputs:", error);
     }
     const name = selector.syncToStream(stream, deviceId);
+    connectedDeviceId = initial.value;
     if (!running) {
       running = true;
       rafId = requestAnimationFrame(render);
@@ -250,8 +331,11 @@ $("setSourceButton").addEventListener("click", async () => {
   const deviceId = initial.value;
   status("Connecting to microphone…");
   try {
-    const name = await selectStream(deviceId);
+    const track = analyser.stream?.getAudioTracks()[0];
+    const reuse = track?.readyState === "live" && connectedDeviceId === deviceId;
+    const name = reuse ? selector.syncToStream(analyser.stream, deviceId) : await selectStream(deviceId);
     $("sourceScreen").classList.add("is-hidden");
+    showPicker();
     status(`Connected: ${name}`);
   } catch (error) {
     status(`Connection failed: ${sourceError(error)}`);
@@ -282,7 +366,8 @@ window.addEventListener("pagehide", () => {
   cancelAnimationFrame(rafId);
   permissionStream?.getTracks().forEach((track) => track.stop());
   permissionStream = null;
-  renderer.dispose();
+  ++selectionId;
+  releaseVisualizer();
   analyser.stop();
 }, { once: true });
 
