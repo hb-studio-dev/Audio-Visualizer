@@ -84,6 +84,14 @@ export function getDeviceProfile() {
     : "desktop";
 }
 
+const MONITOR_FLAGS = Object.entries({
+  attackThresholdDb: "attackTriggered",
+  lowAttackThresholdDb: "lowAttackTriggered",
+  midAttackThresholdDb: "midAttackTriggered",
+  highAttackThresholdDb: "highAttackTriggered",
+  peakThresholdDb: "peakTriggered",
+});
+
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const clean = (value) => Math.round(value * 10) / 10;
 const labelDb = (value) => `${value > 0 ? "+" : ""}${value.toFixed(1)} dB`;
@@ -279,6 +287,12 @@ export class SettingsMenu {
   // 同じフレームでビジュアライザーに渡す解析オブジェクトを監視UIへ反映。
   // メニューが閉じていても状態を受け取り続けることで、再度開いた時にも値を確認できる。
   updateMonitoring(analysis, connected = true) {
+    const now = performance.now();
+    for (const [key, flag] of MONITOR_FLAGS) {
+      if (connected && analysis?.[flag]) this.litUntil.set(key, now + 250);
+    }
+    // Keep the attack hold times, but skip hidden DOM writes and layout.
+    if (this.panel.inert) return;
 
     // 解析器が返すinputLevelを優先。旧版データとの互換性のため
     // waveform/volumeもフォールバックに使う。
@@ -314,19 +328,10 @@ export class SettingsMenu {
       this.meterLevel.setAttribute("aria-valuetext", readout);
     }
 
-    const flags = {
-      attackThresholdDb: "attackTriggered",
-      lowAttackThresholdDb: "lowAttackTriggered",
-      midAttackThresholdDb: "midAttackTriggered",
-      highAttackThresholdDb: "highAttackTriggered",
-      peakThresholdDb: "peakTriggered",
-    };
-    const now = performance.now();
-    for (const [key, flag] of Object.entries(flags)) {
-      if (connected && analysis?.[flag]) this.litUntil.set(key, now + 250);
+    for (const [key] of MONITOR_FLAGS) {
       const lit = connected && now < (this.litUntil.get(key) ?? 0);
       const lamp = this.indicators.get(key);
-      if (!lamp) continue;
+      if (!lamp || lamp.classList.contains("is-lit") === lit) continue;
       lamp.classList.toggle("is-lit", lit);
       const label = CONTROL_DEFS.find((def) => def.key === key).label;
       lamp.setAttribute("aria-label", `${label}: ${lit ? "Detected" : "Not detected"}`);
@@ -344,7 +349,11 @@ export class SettingsMenu {
       this.meterLevel.setAttribute("aria-valuenow", "-70");
       this.meterLevel.setAttribute("aria-valuetext", "Silence");
     }
-    for (const lamp of this.indicators.values()) lamp.classList.remove("is-lit");
+    for (const [key, lamp] of this.indicators) {
+      lamp.classList.remove("is-lit");
+      const label = CONTROL_DEFS.find((def) => def.key === key).label;
+      lamp.setAttribute("aria-label", `${label}: Not detected`);
+    }
   }
 
   setOpen(open) {

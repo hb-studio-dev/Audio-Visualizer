@@ -1,4 +1,4 @@
-import { createNeonPath } from "./neonPathFactory.js";
+import { createNeonPath } from "./neonPathFactory.js?v=city-v2";
 
 const pillarGridBounds = {
   minX: -3.3,

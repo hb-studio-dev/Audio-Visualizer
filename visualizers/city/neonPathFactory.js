@@ -62,6 +62,8 @@ export function createNeonPath(config = {}) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    // Both faces add light and neither writes depth. Draw them together.
+    forceSinglePass: true,
     toneMapped: false,
   });
 
@@ -79,7 +81,11 @@ export function createNeonPath(config = {}) {
 
   coreMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-  glowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // The core and halo have identical transforms and colors.
+  glowMesh.instanceMatrix = coreMesh.instanceMatrix;
+  coreMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(totalSegments * 3), 3);
+  coreMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  glowMesh.instanceColor = coreMesh.instanceColor;
 
   coreMesh.frustumCulled = false;
   glowMesh.frustumCulled = false;
@@ -115,16 +121,12 @@ export function createNeonPath(config = {}) {
     }),
   );
 
+  coreMesh.count = glowMesh.count = 0;
+  color.set(config.color ?? "#ffffff");
   for (let i = 0; i < totalSegments; i++) {
     coreMesh.setMatrixAt(i, hiddenMatrix);
-    glowMesh.setMatrixAt(i, hiddenMatrix);
-
-    color.set(config.color ?? "#ffffff");
     coreMesh.setColorAt(i, color);
-    glowMesh.setColorAt(i, color);
   }
-
-  commitUpdates();
 
   const api = {
     maxSegments,
@@ -188,7 +190,6 @@ export function createNeonPath(config = {}) {
     reset({ randomStart = true } = {}) {
       for (let i = 0; i < totalSegments; i++) {
         coreMesh.setMatrixAt(i, hiddenMatrix);
-        glowMesh.setMatrixAt(i, hiddenMatrix);
       }
 
       for (const path of paths) {
@@ -209,7 +210,9 @@ export function createNeonPath(config = {}) {
         }
       }
 
-      commitUpdates();
+      coreMesh.count = glowMesh.count = 0;
+      coreMesh.instanceMatrix.clearUpdateRanges();
+      coreMesh.instanceMatrix.needsUpdate = true;
     },
   };
 
@@ -308,9 +311,11 @@ export function createNeonPath(config = {}) {
 
     dummy.updateMatrix();
 
-    const instanceIndex = pathIndex * maxSegments + path.nextSegmentIndex;
+    // Keep one tick of all eight trails contiguous for a single buffer update.
+    const instanceIndex = path.nextSegmentIndex * pathCount + pathIndex;
+    coreMesh.count = glowMesh.count = Math.max(coreMesh.count, instanceIndex + 1);
     coreMesh.setMatrixAt(instanceIndex, dummy.matrix);
-    glowMesh.setMatrixAt(instanceIndex, dummy.matrix);
+    coreMesh.instanceMatrix.addUpdateRange(instanceIndex * 16, 16);
 
     const hue =
       ((config.baseHue ?? 0.52) +
@@ -327,7 +332,7 @@ export function createNeonPath(config = {}) {
       config.lightness ?? 0.62,
     );
     coreMesh.setColorAt(instanceIndex, color);
-    glowMesh.setColorAt(instanceIndex, color);
+    coreMesh.instanceColor.addUpdateRange(instanceIndex * 3, 3);
 
     path.currentPoint.copy(end);
 
@@ -347,16 +352,7 @@ export function createNeonPath(config = {}) {
 
   function commitUpdates() {
     coreMesh.instanceMatrix.needsUpdate = true;
-
-    glowMesh.instanceMatrix.needsUpdate = true;
-
-    if (coreMesh.instanceColor) {
-      coreMesh.instanceColor.needsUpdate = true;
-    }
-
-    if (glowMesh.instanceColor) {
-      glowMesh.instanceColor.needsUpdate = true;
-    }
+    coreMesh.instanceColor.needsUpdate = true;
   }
 }
 function getAvailableDirections({

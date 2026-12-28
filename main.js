@@ -1,7 +1,7 @@
 import { AudioAnalyser } from "./audio/audioAnalyser.js?v=band-separation-v1";
 import { AudioSelector } from "./audio/audioSelector.js?v=fast-audio-v1";
-import { SettingsMenu } from "./ui/settingsMenu.js?v=band-separation-v1";
-import { visualizers } from "./visualizers/catalog.js?v=picker-v1";
+import { SettingsMenu } from "./ui/settingsMenu.js?v=city-v2";
+import { visualizers } from "./visualizers/catalog.js?v=city-v2";
 
 const $ = (id) => document.getElementById(id);
 const initial = $("initialDeviceSelect");

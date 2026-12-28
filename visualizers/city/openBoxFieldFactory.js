@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createInstanceMaterial, uploadInstances } from "./instanceMaterial.js";
 
 /**
  * 上面と底面を持たない、
@@ -12,51 +13,37 @@ import * as THREE from "three";
  *   2) 次のアタックで消える
  */
 export function createOpenBoxField(config = {}) {
-  const group = new THREE.Group();
-
   const maxBoxes = Math.max(1, Math.floor(config.maxBoxes ?? 64));
 
   const bounds = normalizeBounds(config.bounds);
 
   const planeGeometry = new THREE.PlaneGeometry(1, 1);
 
+  const { material, emission } = createInstanceMaterial(planeGeometry, maxBoxes * 4, {
+    color: config.color ?? "#ff3030",
+    roughness: config.roughness ?? 0.18,
+    metalness: config.metalness ?? 0.7,
+    transparent: config.transparent ?? false,
+    opacity: config.opacity ?? 1,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.InstancedMesh(planeGeometry, material, maxBoxes * 4);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0);
+  mesh.count = 0;
+  const glow = new THREE.Color(config.emissive ?? "#440000");
+  const matrix = new THREE.Matrix4();
+  const scale = new THREE.Vector3();
   const entries = [];
-
   let spawnSerial = 0;
 
-  for (let index = 0; index < maxBoxes; index += 1) {
-    const material = new THREE.MeshStandardMaterial({
-      color: config.color ?? "#ff3030",
-      roughness: config.roughness ?? 0.18,
-      metalness: config.metalness ?? 0.7,
-      emissive: new THREE.Color(config.emissive ?? "#440000"),
-      emissiveIntensity: config.emissiveIntensity ?? 0.45,
-      transparent: config.transparent ?? false,
-      opacity: config.opacity ?? 1,
-      side: THREE.DoubleSide,
-    });
-
-    const boxGroup = new THREE.Group();
-
-    boxGroup.visible = false;
-
-    const walls = {
-      front: new THREE.Mesh(planeGeometry, material),
-      back: new THREE.Mesh(planeGeometry, material),
-      left: new THREE.Mesh(planeGeometry, material),
-      right: new THREE.Mesh(planeGeometry, material),
-    };
-    boxGroup.add(walls.front, walls.back, walls.left, walls.right);
-
-    group.add(boxGroup);
-
+  for (let index = 0; index < maxBoxes; index++) {
     const entry = {
       index,
       active: false,
       spawnId: -1,
-      group: boxGroup,
-      material,
-      walls,
+      emissiveIntensity: 0,
 
       /*
        * 四角柱の底面位置。
@@ -240,32 +227,38 @@ export function createOpenBoxField(config = {}) {
             entry.currentHeight / Math.max(0.0001, entry.height),
           );
 
-          entry.material.emissiveIntensity =
+          entry.emissiveIntensity =
             entry.baseEmissiveIntensity * (0.18 + ratio * 0.82);
         }
-
-        applyEntryTransform(entry);
       }
     },
 
+    // Pack the live walls after both shrink and attack have been applied.
+    commit() {
+      mesh.count = 0;
+      for (const entry of entries) {
+        if (entry.active) applyEntryTransform(entry);
+      }
+      uploadInstances(mesh.instanceMatrix, mesh.count);
+      uploadInstances(emission, mesh.count);
+    },
+
     resetBoxes() {
+      mesh.count = 0;
       for (const entry of entries) {
         deactivateEntry(entry);
       }
     },
   };
 
-  group.userData.shapeApi = api;
+  mesh.userData.shapeApi = api;
 
   return {
-    object3D: group,
-
+    object3D: mesh,
     dispose() {
+      mesh.dispose();
       planeGeometry.dispose();
-
-      for (const entry of entries) {
-        entry.material.dispose();
-      }
+      material.dispose();
     },
   };
 
@@ -332,69 +325,36 @@ export function createOpenBoxField(config = {}) {
 
     entry.shrinkSpeed = shrinkSpeed;
 
-    entry.group.visible = true;
-
-    entry.material.color.set(config.color ?? "#ff3030");
-
-    entry.material.emissive.set(config.emissive ?? "#440000");
-
     entry.baseEmissiveIntensity =
       (config.emissiveIntensity ?? 0.45) *
       THREE.MathUtils.lerp(0.8, 1.3, clamp01(responseStrength));
 
-    entry.material.emissiveIntensity = entry.baseEmissiveIntensity;
-
-    applyEntryTransform(entry);
+    entry.emissiveIntensity = entry.baseEmissiveIntensity;
   }
 
   function deactivateEntry(entry) {
     entry.active = false;
 
-    entry.group.visible = false;
-
     entry.spawnId = -1;
   }
 
-  function applyEntryTransform(entry) {
-    const halfSize = entry.size / 2;
+  function applyEntryTransform({ x, y, z, size, currentHeight, emissiveIntensity }) {
+    const height = Math.max(0.001, currentHeight);
+    const mid = y + height / 2;
+    const half = size / 2;
 
-    const height = Math.max(0.001, entry.currentHeight);
+    // Preserve the original front, back, left and right planes (no caps).
+    addWall(x, mid, z + half, size, height, 0, emissiveIntensity);
+    addWall(x, mid, z - half, size, height, Math.PI, emissiveIntensity);
+    addWall(x - half, mid, z, size, height, Math.PI / 2, emissiveIntensity);
+    addWall(x + half, mid, z, size, height, -Math.PI / 2, emissiveIntensity);
+  }
 
-    /*
-     * entry.yは四角柱の底面位置。
-     *
-     * 壁自体はローカル座標で
-     * height / 2だけ上へ配置する。
-     */
-    entry.group.position.set(entry.x, entry.y, entry.z);
-
-    /*
-     * 前面
-     */
-    entry.walls.front.position.set(0, height / 2, halfSize);
-    entry.walls.front.rotation.set(0, 0, 0);
-    entry.walls.front.scale.set(entry.size, height, 1);
-
-    /*
-     * 背面
-     */
-    entry.walls.back.position.set(0, height / 2, -halfSize);
-    entry.walls.back.rotation.set(0, Math.PI, 0);
-    entry.walls.back.scale.set(entry.size, height, 1);
-
-    /*
-     * 左面
-     */
-    entry.walls.left.position.set(-halfSize, height / 2, 0);
-    entry.walls.left.rotation.set(0, Math.PI / 2, 0);
-    entry.walls.left.scale.set(entry.size, height, 1);
-
-    /*
-     * 右面
-     */
-    entry.walls.right.position.set(halfSize, height / 2, 0);
-    entry.walls.right.rotation.set(0, -Math.PI / 2, 0);
-    entry.walls.right.scale.set(entry.size, height, 1);
+  function addWall(x, y, z, width, height, angle, intensity) {
+    const i = mesh.count++;
+    matrix.makeRotationY(angle).scale(scale.set(width, height, 1)).setPosition(x, y, z);
+    mesh.setMatrixAt(i, matrix);
+    emission.setXYZW(i, glow.r * intensity, glow.g * intensity, glow.b * intensity, 1);
   }
 }
 

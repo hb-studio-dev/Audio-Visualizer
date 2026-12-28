@@ -8,6 +8,6 @@ export const visualizers = [
   {
     name: "City",
     thumbnail: new URL("./thumbnails/city.webp", import.meta.url),
-    load: () => import("./city/index.js"),
+    load: () => import("./city/index.js?v=city-v2"),
   },
 ];

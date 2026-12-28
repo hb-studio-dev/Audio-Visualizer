@@ -1,4 +1,4 @@
-import { createPillarGrid } from "./pillarGridFactory.js";
+import { createPillarGrid } from "./pillarGridFactory.js?v=city-v2";
 
 export default {
   create: () => createPillarGrid({
@@ -60,28 +60,27 @@ export default {
      * アタック判定そのものは
      * AudioAnalyserが行う。
      */
-    if (audio.lowAttackTriggered !== true) {
-      return;
+    if (audio.lowAttackTriggered) {
+      /*
+       * ビジュアライザーでは、
+       * 解析済みの強度を表示へ変換するだけ。
+       */
+      const responseStrength = Math.max(volume, lowAttack * 0.75);
+
+      const pillarCount = Math.max(
+        1,
+        Math.floor(shape.columns * shape.rows * responseStrength * 0.01),
+      );
+
+      shape.burstRandom({
+        count: pillarCount,
+        height: 0.8 + responseStrength * 4,
+        scatter: 0.3,
+        flash: 1,
+        lightIntensity: 1000,
+        lightDistance: 2.6,
+      });
     }
-
-    /*
-     * ビジュアライザーでは、
-     * 解析済みの強度を表示へ変換するだけ。
-     */
-    const responseStrength = Math.max(volume, lowAttack * 0.75);
-
-    const pillarCount = Math.max(
-      1,
-      Math.floor(shape.columns * shape.rows * responseStrength * 0.01),
-    );
-
-    shape.burstRandom({
-      count: pillarCount,
-      height: 0.8 + responseStrength * 4,
-      scatter: 0.3,
-      flash: 1,
-      lightIntensity: 1000,
-      lightDistance: 2.6,
-    });
+    shape.commitFlashes();
   },
 };

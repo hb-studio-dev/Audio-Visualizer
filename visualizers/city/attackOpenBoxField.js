@@ -1,4 +1,4 @@
-import { createOpenBoxField } from "./openBoxFieldFactory.js";
+import { createOpenBoxField } from "./openBoxFieldFactory.js?v=city-v2";
 
 const fieldBounds = {
   minX: -3.5,
@@ -82,14 +82,9 @@ export default {
       deltaTime,
     });
 
-    if (audio.lowAttackTriggered !== true) {
-      return;
+    if (audio.lowAttackTriggered) {
+      shape.triggerBurst({ responseStrength: Math.max(volume, lowAttack * 0.75) });
     }
-
-    const responseStrength = Math.max(volume, lowAttack * 0.75);
-
-    shape.triggerBurst({
-      responseStrength,
-    });
+    shape.commit();
   },
 };

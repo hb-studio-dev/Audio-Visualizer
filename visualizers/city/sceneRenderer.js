@@ -3,7 +3,6 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 /**
  * Three.jsのシーン描画と、
@@ -22,6 +21,8 @@ export class SceneRenderer {
   #renderer;
   #composer;
   #resizeObserver;
+  #width = 0;
+  #height = 0;
 
   constructor(
     container,
@@ -58,11 +59,12 @@ export class SceneRenderer {
 
     this.scene.background = new THREE.Color(0x000000);
 
-    /*
-     * 通常のWebGLレンダラー。
-     */
+    // Only a fullscreen triangle reaches the canvas. Depth and multisampling
+    // there cannot affect scene edges: the 3D scene still uses the composer's
+    // original full-size HDR target, with its own depth buffer.
     this.#renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: false,
+      depth: false,
       alpha: false,
       powerPreference: "high-performance",
     });
@@ -131,6 +133,14 @@ export class SceneRenderer {
       Math.max(0, finiteNumber(bloomThreshold, 0.45)),
     );
 
+    // Bloom only samples fullscreen textures. Only the 3D scene needs depth.
+    for (const target of [bloomPass.renderTargetBright,
+      ...bloomPass.renderTargetsHorizontal, ...bloomPass.renderTargetsVertical]) {
+      target.depthBuffer = false;
+    }
+    // r185 normally adds the composite to the HDR scene using ONE + ONE.
+    // Sample that same composite in the final pass to avoid a fullscreen blend.
+    bloomPass.blendMaterial.visible = false;
     this.#composer.addPass(bloomPass);
 
     /*
@@ -156,104 +166,38 @@ export class SceneRenderer {
       },
       vertexShader: `
         varying vec2 vUv;
-
         void main() {
           vUv = uv;
-
-          gl_Position =
-            projectionMatrix *
-            modelViewMatrix *
-            vec4(
-              position,
-              1.0
-            );
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
         uniform sampler2D tDiffuse;
-
+        uniform sampler2D bloom;
         uniform float contrast;
         uniform float saturation;
         uniform float brightness;
-
         varying vec2 vUv;
 
         void main() {
-          vec4 sampledColor =
-            texture2D(
-              tDiffuse,
-              vUv
-            );
-
-          vec3 color =
-            sampledColor.rgb;
-
-          /*
-           * 明るさ調整。
-           */
-          color += brightness;
-
-          /*
-           * 彩度調整。
-           */
-          float luminance =
-            dot(
-              color,
-              vec3(
-                0.2126,
-                0.7152,
-                0.0722
-              )
-            );
-
-          color =
-            mix(
-              vec3(luminance),
-              color,
-              saturation
-            );
-
-          /*
-           * コントラスト調整。
-           */
-          color =
-            (
-              color -
-              vec3(0.5)
-            ) *
-            contrast +
-            vec3(0.5);
-
-          /*
-           * 負の値だけ除去。
-           *
-           * HDRの1以上は
-           * 後段OutputPassへ渡す。
-           */
-          color =
-            max(
-              color,
-              vec3(0.0)
-            );
-
-          gl_FragColor =
-            vec4(
-              color,
-              sampledColor.a
-            );
+          vec4 source = texture2D(tDiffuse, vUv);
+          vec3 color = source.rgb + texture2D(bloom, vUv).rgb + brightness;
+          float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+          color = mix(vec3(luminance), color, saturation);
+          color = (color - 0.5) * contrast + 0.5;
+          gl_FragColor = vec4(max(color, vec3(0.0)), source.a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     });
 
+    // Grade and output directly to the screen. Avoid a full-size HDR copy.
+    colorAdjustmentPass.uniforms.bloom = { value: bloomPass.renderTargetsHorizontal[0].texture };
+    colorAdjustmentPass.needsSwap = false;
+    colorAdjustmentPass.material.depthTest = false;
+    colorAdjustmentPass.material.depthWrite = false;
     this.#composer.addPass(colorAdjustmentPass);
-
-    /*
-     * 最後にトーンマッピングと
-     * sRGB色空間変換を適用する。
-     */
-    const outputPass = new OutputPass();
-
-    this.#composer.addPass(outputPass);
 
     /*
      * サイズ変更監視。
@@ -269,6 +213,9 @@ export class SceneRenderer {
     const width = Math.max(1, this.#container.clientWidth);
 
     const height = Math.max(1, this.#container.clientHeight);
+    if (width === this.#width && height === this.#height) return;
+    this.#width = width;
+    this.#height = height;
     this.#cameraController.resize(width, height);
     this.#renderer.setSize(width, height, false);
 

@@ -1,10 +1,10 @@
 import { CameraController } from "./cameraController.js";
 import { LightController } from "./lightController.js";
-import { SceneRenderer } from "./sceneRenderer.js";
-import pillars from "./attackPillarGrid.js";
-import neon from "./volumeNeonPath.js";
-import boxes from "./attackOpenBoxField.js";
-import stars from "./volumeStarCube.js";
+import { SceneRenderer } from "./sceneRenderer.js?v=city-v2";
+import pillars from "./attackPillarGrid.js?v=city-v2";
+import neon from "./volumeNeonPath.js?v=city-v2";
+import boxes from "./attackOpenBoxField.js?v=city-v2";
+import stars from "./volumeStarCube.js?v=city-v2";
 
 // City shares the application's analysis and animation loop.
 export function createVisualizer(mount) {
@@ -42,7 +42,7 @@ export function createVisualizer(mount) {
       camera.update(elapsedTime, deltaTime, audio.attackTriggered);
       lights.update(elapsedTime);
       for (const { shape, state, update } of layers) {
-        update({ shape, state, audio, deltaTime, elapsedTime });
+        update({ shape, state, audio, deltaTime, elapsedTime, camera: camera.camera3D });
       }
       renderer.render(deltaTime);
     },

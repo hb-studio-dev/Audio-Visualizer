@@ -130,8 +130,6 @@ export class PillarFlashLightController {
       light.decay = this.settings.decay;
 
       light.intensity = baseIntensity * strength;
-
-      light.visible = true;
     }
   }
 
@@ -150,7 +148,7 @@ export class PillarFlashLightController {
     const frameAdjustedDecay = Math.pow(safeDecay, safeDeltaTime * 60);
 
     for (const light of this.#lights) {
-      if (!light.visible || light.intensity <= 0) {
+      if (light.intensity <= 0) {
         continue;
       }
 
@@ -158,7 +156,6 @@ export class PillarFlashLightController {
 
       if (light.intensity < this.settings.cutoff) {
         light.intensity = 0;
-        light.visible = false;
       }
     }
   }
@@ -166,7 +163,6 @@ export class PillarFlashLightController {
   reset() {
     for (const light of this.#lights) {
       light.intensity = 0;
-      light.visible = false;
     }
   }
 
@@ -178,6 +174,8 @@ export class PillarFlashLightController {
     this.#lights.length = 0;
   }
   #createLights() {
+    // Keep the shader's light count stable. Switching visibility at each
+    // onset would compile new shader variants in the middle of playback.
     for (let i = 0; i < this.settings.maxLights; i++) {
       const light = new THREE.PointLight(
         this.settings.color,
@@ -185,8 +183,6 @@ export class PillarFlashLightController {
         this.settings.distance,
         this.settings.decay,
       );
-
-      light.visible = false;
 
       /*
        * 影は有効にしない。

@@ -1,4 +1,4 @@
-import { createStarCubeField } from "./starCubeFieldFactory.js";
+import { createStarCubeField } from "./starCubeFieldFactory.js?v=city-v2";
 
 export default {
   create: () => createStarCubeField({
@@ -30,15 +30,16 @@ export default {
     colorLightnessMax: 0.9,
   }),
 
-  update({ shape, audio, deltaTime, elapsedTime }) {
+  update({ shape, audio, deltaTime, elapsedTime, camera }) {
     const volume = Math.min(1, Math.max(0, audio.volume ?? 0));
 
     /*
      * 一定間隔で生成
      */
-    shape.spawn({ volume });
+    shape.spawn();
 
     shape.update({
+      camera,
       deltaTime,
       volume,
       elapsedTime,

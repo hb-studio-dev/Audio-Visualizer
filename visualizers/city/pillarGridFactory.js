@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { PillarFlashLightController } from "./pillarFlashLightController.js";
+import { skipUnlitSurfaces, uploadInstances } from "./instanceMaterial.js";
+import { PillarFlashLightController } from "./pillarFlashLightController.js?v=city-v2";
 
 /**
  * 四角柱グリッド
@@ -40,14 +41,24 @@ export function createPillarGrid(config) {
     opacity: config.opacity ?? 1,
   });
 
-  const mesh = new THREE.InstancedMesh(
-    geometry,
-    material,
-    count,
-  );
-
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-
+  // Store X/Z once. Only the signed height changes frame to frame.
+  const signedHeight = new THREE.InstancedBufferAttribute(new Float32Array(count), 1);
+  signedHeight.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute("signedHeight", signedHeight);
+  material.onBeforeCompile = (shader) => {
+    skipUnlitSurfaces(shader);
+    shader.vertexShader = `attribute float signedHeight;
+      ${shader.vertexShader}`.replace("#include <beginnormal_vertex>", `
+        // Rebuild the same transform for both normals and positions, including
+        // the flat caps of pillars at rest. Moving only vertices changes lighting.
+        mat4 pillarTransform = instanceMatrix;
+        pillarTransform[1][1] = abs(signedHeight);
+        pillarTransform[3][1] = signedHeight * 0.5;
+        #define instanceMatrix pillarTransform
+        #include <beginnormal_vertex>
+      `);
+  };
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.frustumCulled = false;
 
   const flashGeometry = new THREE.BoxGeometry(
@@ -111,9 +122,11 @@ export function createPillarGrid(config) {
 
   const flashes = new Float32Array(count);
 
-  const dummy = new THREE.Object3D();
-
-  const flashColor = new THREE.Color();
+  flashMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+  flashMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  flashMesh.count = 0;
+  flashMesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0);
+  const transforms = mesh.instanceMatrix.array;
 
   const startX = -((columns - 1) * spacing) / 2;
 
@@ -129,78 +142,29 @@ export function createPillarGrid(config) {
       z: startZ + zIndex * spacing,
     };
   }
-  function applyMatrixAt(index) {
-    const { x, z } = indexToXZ(index);
-
-    const height = Math.max(minHeight, heights[index]);
-
-    const direction = directions[index] || 1;
-
-    /*
-     * BoxGeometryは中心基準。
-     *
-     * 上方向:
-     *   position.y = height / 2
-     *
-     * 下方向:
-     *   position.y = -height / 2
-     */
-    dummy.position.set(
-      x,
-
-      (direction * height) / 2,
-      z,
-    );
-
-    dummy.scale.set(
-      1,
-      height,
-      1,
-    );
-    dummy.rotation.set(0, 0, 0);
-
-    dummy.updateMatrix();
-
-    mesh.setMatrixAt(
-      index,
-      dummy.matrix,
-    );
-
-    flashMesh.setMatrixAt(
-      index,
-      dummy.matrix,
-    );
-  }
-
-  function applyFlashAt(index) {
-    const flashEnergy = clamp(flashes[index], 0, 1);
-
-    if (flashEnergy <= 0) {
-      flashColor.setRGB(0, 0, 0);
-      flashMesh.setColorAt(index, flashColor);
-
-      return;
-    }
-
-    const brightness = 0.02 + Math.pow(flashEnergy, 2.5) * 0.98;
-    flashColor.setRGB(brightness, brightness, brightness);
-    flashMesh.setColorAt(index, flashColor);
-  }
 
   function updatePillarAt(index) {
-    applyMatrixAt(index);
+    signedHeight.array[index] = directions[index] * Math.max(minHeight, heights[index]);
   }
 
-  function commitGeometryUpdates() {
-    mesh.instanceMatrix.needsUpdate = true;
-
-    flashMesh.instanceMatrix.needsUpdate = true;
-  }
-
-  function commitFlashUpdates() {
-    if (flashMesh.instanceColor) {
-      flashMesh.instanceColor.needsUpdate = true;
+  // A black additive flash with depthWrite off contributes nothing.
+  // Keep the remaining flashes in their original draw order.
+  function commitFlashes() {
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      if (flashes[i] <= 0) continue;
+      const brightness = 0.02 + Math.pow(Math.min(1, flashes[i]), 2.5) * 0.98;
+      flashMesh.instanceColor.setXYZ(n, brightness, brightness, brightness);
+      const transform = flashMesh.instanceMatrix.array;
+      transform[n * 16 + 5] = Math.abs(signedHeight.array[i]);
+      transform[n * 16 + 12] = transforms[i * 16 + 12];
+      transform[n * 16 + 13] = signedHeight.array[i] * 0.5;
+      transform[n * 16 + 14] = transforms[i * 16 + 14];
+      n++;
     }
+    flashMesh.count = n;
+    uploadInstances(flashMesh.instanceMatrix, n);
+    uploadInstances(flashMesh.instanceColor, n);
   }
 
   /*
@@ -214,16 +178,13 @@ export function createPillarGrid(config) {
      */
     directions[i] = Math.random() < 0.5 ? 1 : -1;
 
-    flashes[i] = 0;
-
+    const { x, z } = indexToXZ(i);
+    transforms[i * 16 + 12] = x;
+    transforms[i * 16 + 14] = z;
     updatePillarAt(i);
-
-    applyFlashAt(i);
   }
 
-  commitGeometryUpdates();
-
-  commitFlashUpdates();
+  signedHeight.needsUpdate = true;
 
   const api = {
     count,
@@ -231,6 +192,7 @@ export function createPillarGrid(config) {
     rows,
     minHeight,
     baseHeight,
+    commitFlashes,
 
     getHeight(index) {
       if (index < 0 || index >= count) {
@@ -248,7 +210,7 @@ export function createPillarGrid(config) {
 
       updatePillarAt(index);
 
-      commitGeometryUpdates();
+      signedHeight.needsUpdate = true;
     },
     addHeight(index, value) {
       if (index < 0 || index >= count) {
@@ -262,7 +224,7 @@ export function createPillarGrid(config) {
 
       updatePillarAt(index);
 
-      commitGeometryUpdates();
+      signedHeight.needsUpdate = true;
     },
 
     decayHeights({
@@ -286,7 +248,7 @@ export function createPillarGrid(config) {
         updatePillarAt(i);
       }
 
-      commitGeometryUpdates();
+      signedHeight.needsUpdate = true;
     },
 
     burstRandom({
@@ -364,8 +326,6 @@ export function createPillarGrid(config) {
         });
 
         updatePillarAt(index);
-
-        applyFlashAt(index);
       }
 
       pillarLights.flash(
@@ -377,9 +337,7 @@ export function createPillarGrid(config) {
         },
       );
 
-      commitGeometryUpdates();
-
-      commitFlashUpdates();
+      signedHeight.needsUpdate = true;
 
       return selectedPillars;
     },
@@ -396,10 +354,6 @@ export function createPillarGrid(config) {
       }
 
       flashes[index] = clamp(finiteNumber(value, 0), 0, 1);
-
-      applyFlashAt(index);
-
-      commitFlashUpdates();
     },
 
     decayFlashes({
@@ -420,8 +374,6 @@ export function createPillarGrid(config) {
         safeDeltaTime * 60,
       );
 
-      let changed = false;
-
       for (let i = 0; i < count; i++) {
         if (flashes[i] <= 0) {
           continue;
@@ -432,14 +384,6 @@ export function createPillarGrid(config) {
         if (flashes[i] < 0.001) {
           flashes[i] = 0;
         }
-
-        applyFlashAt(i);
-
-        changed = true;
-      }
-
-      if (changed) {
-        commitFlashUpdates();
       }
 
       /*
@@ -458,19 +402,13 @@ export function createPillarGrid(config) {
         updatePillarAt(i);
       }
 
-      commitGeometryUpdates();
+      signedHeight.needsUpdate = true;
     },
 
     resetFlashes() {
-      for (let i = 0; i < count; i++) {
-        flashes[i] = 0;
-
-        applyFlashAt(i);
-      }
-
+      flashes.fill(0);
+      flashMesh.count = 0;
       pillarLights.reset();
-
-      commitFlashUpdates();
     },
   };
 
