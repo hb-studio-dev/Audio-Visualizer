@@ -182,7 +182,7 @@ select {
   right: 0;
   top: 0;
   bottom: 0;
-  z-index: 20;
+  z-index: 22;
   width: min(100%, 380px);
   background: var(--panel);
   border-left: 1px solid var(--edge);
@@ -200,7 +200,6 @@ select {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-right: 48px;
 }
 .panel-top h2 {
   font-size: 18px;
@@ -330,4 +329,119 @@ select {
 }
 #retryPermissionButton {
   margin-top: 20px;
+}
+
+/* The picker shares the source screen's full-screen layout and control visibility. */
+#visualizerScreen {
+  background: var(--bg);
+  overflow-y: auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: clamp(16px, 4vh, 48px);
+}
+.visualizer-picker {
+  width: min(100%, 920px);
+  text-align: center;
+}
+.visualizer-picker h1 {
+  margin: 0 0 clamp(24px, 5vh, 48px);
+  font-size: clamp(18px, 3.5vw, 32px);
+  font-weight: 400;
+  letter-spacing: 0.19em;
+}
+.visualizer-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  gap: clamp(16px, 2.4vw, 28px);
+}
+.visualizer-tile {
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  background: var(--panel);
+  border-radius: 10px;
+  text-align: left;
+  transition: border-color 150ms, background 150ms;
+}
+.visualizer-tile img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.visualizer-tile span,
+#changeVisualizer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.visualizer-tile span {
+  padding: 16px 20px;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+}
+.visualizer-tile span::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: solid var(--accent);
+  border-width: 2px 2px 0 0;
+}
+.visualizer-tile[aria-current="true"],
+.visualizer-tile:hover {
+  border-color: var(--accent);
+  background: #1a2236;
+}
+.visualizer-picker button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+#visualizerStatus {
+  min-height: 1.6em;
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+#pickerBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+#pickerBack svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  fill: none;
+}
+#pickerBack:hover {
+  color: var(--txt);
+}
+#changeVisualizer span:last-child {
+  color: var(--accent);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .visualizer-picker {
+    max-width: 168vh;
+  }
+  .visualizer-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .visualizer-picker h1 {
+    font-size: 18px;
+    margin-bottom: 16px;
+  }
+  .visualizer-tile span {
+    font-size: 16px;
+    padding: 10px 14px;
+  }
+  #visualizerStatus:empty {
+    min-height: 0;
+    margin-top: 6px;
+  }
 }

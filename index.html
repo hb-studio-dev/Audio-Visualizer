@@ -4,8 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#090b12" />
-    <title>Audio Visualizer Template</title>
-    <link rel="stylesheet" href="./styles.css?v=fast-audio-v1" />
+    <title>Audio Visualizer</title>
+    <link rel="stylesheet" href="./styles.css?v=picker-v1" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/"
+        }
+      }
+    </script>
   </head>
   <body>
     <main id="visualizerRoot" aria-label="Audio visualizer">
@@ -33,6 +41,19 @@
           </div>
         </div>
       </div>
+      <section id="visualizerScreen" class="source-screen is-hidden" aria-labelledby="pickerTitle">
+        <div class="visualizer-picker">
+          <h1 id="pickerTitle">SELECT VISUALIZER</h1>
+          <div id="visualizerTiles" class="visualizer-tiles"></div>
+          <p id="visualizerStatus" role="status" class="status"></p>
+          <button id="pickerBack" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 12H4m7-7-7 7 7 7" />
+            </svg>
+            <span>Audio source</span>
+          </button>
+        </div>
+      </section>
       <div id="menuHotspot" class="menu-hotspot">
         <button
           id="fullscreenButton"
@@ -96,6 +117,13 @@
           </button>
         </div>
         <section>
+          <h3>VISUALIZER</h3>
+          <button id="changeVisualizer" type="button" aria-controls="visualizerScreen">
+            <span id="currentVisualizer"></span>
+            <span>CHANGE</span>
+          </button>
+        </section>
+        <section>
           <h3>AUDIO SOURCE</h3>
           <label for="settingsDeviceSelect">Input device</label>
           <select id="settingsDeviceSelect"></select>
@@ -111,6 +139,6 @@
         </button>
       </aside>
     </main>
-    <script type="module" src="./main.js?v=band-separation-v1"></script>
+    <script type="module" src="./main.js?v=picker-v1"></script>
   </body>
 </html>

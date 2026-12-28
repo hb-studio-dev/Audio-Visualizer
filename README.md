@@ -1,7 +1,7 @@
 # Audio Visualizer
 
 A browser-based, microphone-driven audio visualizer. It uses Web Audio for
-analysis and a separate renderer in `visualizers/` for the animation.
+analysis and a choice of renderers in `visualizers/` for the animation.
 
 ## Start
 
@@ -25,7 +25,12 @@ provide a reliable microphone-permission environment.
 3. After permission, the app calls `enumerateDevices()` again while the
    permission stream is still active. Available input device names appear in
    the dropdown. Choose one and press **SET**.
-4. To switch inputs later, open **SETTINGS → AUDIO SOURCE**, choose a device,
+4. Select **Cloud** (particles) or **City** (a 3D neon scene) from the thumbnail
+   grid. **Audio source** returns to the input selector.
+5. To change the animation, open **SETTINGS → VISUALIZER → CHANGE**.
+   Select a different tile or resume the current one. Switching keeps the
+   microphone stream, analysis settings and fullscreen state.
+6. To switch inputs later, open **SETTINGS → AUDIO SOURCE**, choose a device,
    then press **SWITCH SOURCE**.
 
 A device switch uses `deviceId: { exact: ... }`. If the new input cannot be
@@ -109,12 +114,30 @@ If AudioWorklet is unavailable, the existing frame-based analyser uses the
 short RMS windows as a fallback. Microphone input requests low latency, but
 browsers may ignore this hint. Waveform length and graphics settings are unchanged.
 
-## Use a different visualizer
+## Add a visualizer
 
-Create a module exporting `createVisualizer(mount)` that returns the functions
-`update(audio, dt)` and `dispose()`. Use `visualizers/blank.js` for the interface
-and change the import in `main.js` to point to your renderer. The current
-renderer is `visualizers/particle-wave-gravity.js`.
+1. Copy `visualizers/blank.js` to a new module. Export `createVisualizer(mount)`
+   and return `update(audio, dt)` and `dispose()`. The app provides the audio
+   data and animation loop. Release observers, GPU resources and DOM elements
+   in `dispose()`.
+2. Add a preview image under `visualizers/thumbnails/`. The tile crops it to
+   16:9 with the center visible.
+3. Append an entry to the array in `visualizers/catalog.js`. Paths are relative
+   to that file. Array order determines tile order.
+
+```js
+{
+  name: "Example",
+  thumbnail: new URL("./thumbnails/example.webp", import.meta.url),
+  load: () => import("./example.js"),
+},
+```
+
+The picker loads each module on demand. Cloud and City require WebGL 2.
+City uses Three.js 0.185.0 via the jsDelivr import map in `index.html`. Its
+pillars and open boxes respond to low-band attacks, its camera to full-band
+attacks, and its neon trails and floating cubes to volume. No additional
+microphone permission or separate audio settings are required.
 
 After deploying updated files to GitHub Pages, refresh the browser to load the
 new JavaScript and CSS. The version query parameters in `index.html` and

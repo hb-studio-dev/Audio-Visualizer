@@ -3112,6 +3112,7 @@ void main() {
 
             gl.deleteProgram(freeProgram.program);
             gl.deleteProgram(gravityProgram.program);
+            gl.getExtension("WEBGL_lose_context")?.loseContext();
 
             activePages.length = 0;
             freePages.length = 0;
