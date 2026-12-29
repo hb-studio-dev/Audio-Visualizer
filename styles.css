@@ -74,17 +74,54 @@ select {
 .source-screen.is-hidden {
   display: none;
 }
+#sourceScreen {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  row-gap: clamp(32px, 7vh, 80px);
+  padding-block: clamp(24px, 10vh, 140px);
+  overflow-y: auto;
+}
+.gallery-header {
+  text-align: center;
+}
+.gallery-header h1 {
+  margin: 0;
+  padding-left: 0.16em;
+  font-size: clamp(26px, 3.4vw, 46px);
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0.16em;
+}
+.gallery-header p {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-style: italic;
+}
+.gallery-header p span {
+  margin-left: 0.25em;
+  font-size: 0.92em;
+  font-style: normal;
+  letter-spacing: 0.16em;
+}
+@media (max-width: 560px) {
+  .gallery-header h1 {
+    font-size: clamp(19px, 6.8vw, 30px);
+  }
+  .gallery-header h1 span {
+    display: block;
+  }
+}
 .source-card {
   width: min(100%, 420px);
   text-align: center;
 }
-.source-card h1 {
-  font-size: clamp(24px, 4vw, 36px);
+.source-card h2 {
+  margin: 0 0 18px;
+  padding-left: 0.24em;
+  font-size: clamp(18px, 2.2vw, 26px);
   font-weight: 400;
   letter-spacing: 0.24em;
-}
-.source-card > p {
-  color: var(--muted);
 }
 .source-card label {
   display: block;
@@ -329,6 +366,38 @@ select {
 }
 #retryPermissionButton {
   margin-top: 20px;
+}
+@media (max-height: 540px) {
+  #sourceScreen {
+    padding-block: 3.5vh;
+    row-gap: 18px;
+  }
+  .gallery-header h1 {
+    font-size: clamp(21px, 4vw, 24px);
+  }
+  .gallery-header h1 span {
+    display: inline;
+  }
+  .gallery-header p {
+    margin-top: 5px;
+  }
+  .source-card h2 {
+    font-size: 17px;
+    margin-bottom: 8px;
+  }
+  .source-instructions {
+    margin-top: 0;
+  }
+  .source-card label {
+    margin: 14px 0 6px;
+  }
+  .source-card .primary {
+    margin-top: 10px;
+    padding: 11px;
+  }
+  .source-card .status {
+    margin-bottom: 0;
+  }
 }
 
 /* The picker shares the source screen's full-screen layout and control visibility. */

@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#090b12" />
-    <title>Audio Visualizer</title>
-    <link rel="stylesheet" href="./styles.css?v=links-v1" />
+    <title>Audio Visualizer Gallery</title>
+    <link rel="stylesheet" href="./styles.css?v=gallery-v1" />
     <script type="importmap">
       {
         "imports": {
@@ -16,11 +16,15 @@
     </script>
   </head>
   <body>
-    <main id="visualizerRoot" aria-label="Audio visualizer">
+    <main id="visualizerRoot" aria-label="Audio Visualizer Gallery">
       <div id="visualizerMount"></div>
       <div id="sourceScreen" class="source-screen">
+        <header class="gallery-header">
+          <h1>AUDIO VISUALIZER <span>GALLERY</span></h1>
+          <p>by <span>HB-STUDIO</span></p>
+        </header>
         <div class="source-card">
-          <h1>AUDIO SOURCE</h1>
+          <h2>AUDIO SOURCE</h2>
           <div id="permissionStep" class="source-step">
             <p class="source-instructions">Please allow microphone access to continue.</p>
             <p id="permissionStatus" class="status" role="status" aria-live="polite">
