@@ -43,6 +43,21 @@ exposed to webpages. Even with permission, the page cannot display devices
 that the browser/OS does not make available. Device labels are obtained from
 the browser; their language may depend on the operating system or drivers.
 
+## Share a visualizer
+
+- [Cloud](https://hb-studio-dev.github.io/Audio-Visualizer/?v=cloud)
+- [City](https://hb-studio-dev.github.io/Audio-Visualizer/?v=city)
+
+Open a link, allow microphone access, choose an input and press **SET** to
+start that visualizer directly. The [home page](https://hb-studio-dev.github.io/Audio-Visualizer/)
+and unrecognized IDs still show the picker after **SET**.
+
+Copy a tile's link from the browser's context menu or use **SETTINGS →
+VISUALIZER → COPY LINK** while it runs. If clipboard access is blocked, the
+link appears in a text field for manual copying. The address bar follows
+the active visualizer. Shared links contain only its ID. The recipient uses
+their own audio input and analysis settings.
+
 ## Controls
 
 The top-right buttons open fullscreen and the settings sidebar. Both fade out
@@ -123,10 +138,12 @@ browsers may ignore this hint. Waveform length and graphics settings are unchang
 2. Add a preview image under `visualizers/thumbnails/`. The tile crops it to
    16:9 with the center visible.
 3. Append an entry to the array in `visualizers/catalog.js`. Paths are relative
-   to that file. Array order determines tile order.
+   to that file. Array order determines tile order. Give each entry a unique,
+   stable lowercase `id`. This creates its `?v=example` link automatically.
 
 ```js
 {
+  id: "example",
   name: "Example",
   thumbnail: new URL("./thumbnails/example.webp", import.meta.url),
   load: () => import("./example.js"),

@@ -1,7 +1,7 @@
 import { AudioAnalyser } from "./audio/audioAnalyser.js?v=band-separation-v1";
 import { AudioSelector } from "./audio/audioSelector.js?v=fast-audio-v1";
 import { SettingsMenu } from "./ui/settingsMenu.js?v=city-v2";
-import { visualizers } from "./visualizers/catalog.js?v=city-v2";
+import { visualizers } from "./visualizers/catalog.js?v=links-v1";
 
 const $ = (id) => document.getElementById(id);
 const initial = $("initialDeviceSelect");
@@ -14,6 +14,12 @@ const picker = $("visualizerScreen");
 const tiles = $("visualizerTiles");
 const pickerStatus = $("visualizerStatus");
 const back = $("pickerBack");
+const copyLink = $("copyLink");
+const shareLink = $("shareLink");
+const appTitle = document.title;
+const requestedId = new URLSearchParams(location.search).get("v");
+let linkedVisualizer = visualizers.find((entry) => entry.id === requestedId);
+if (linkedVisualizer) document.title = `${linkedVisualizer.name} · ${appTitle}`;
 let renderer = null;
 let active = null;
 let selectionId = 0;
@@ -89,9 +95,51 @@ let running = false;
 let lastTime = 0;
 let rafId = 0;
 
+// Share only the catalog ID, even when opened with other parameters or a fragment.
+function visualizerLink(entry) {
+  const url = new URL("./", location.href);
+  url.searchParams.set("v", entry.id);
+  return url.href;
+}
+
+function syncVisualizerUrl() {
+  document.title = active ? `${active.name} · ${appTitle}` : appTitle;
+  const url = new URL(location.href);
+  if (active) url.searchParams.set("v", active.id);
+  else url.searchParams.delete("v");
+  if (url.href === location.href) return;
+  try {
+    history.replaceState(history.state, "", url);
+  } catch (error) {
+    // Embedded browsers can restrict history changes. The copy button still works.
+    console.warn("Could not update the visualizer URL:", error);
+  }
+}
+
+let copyTimer;
+copyLink.addEventListener("click", async () => {
+  const entry = active;
+  if (!entry) return;
+  const href = visualizerLink(entry);
+  try {
+    await navigator.clipboard.writeText(href);
+    if (active !== entry) return;
+    shareLink.hidden = true;
+    copyLink.textContent = "LINK COPIED";
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { copyLink.textContent = "COPY LINK"; }, 2000);
+  } catch {
+    if (active !== entry) return;
+    shareLink.value = href;
+    shareLink.hidden = false;
+    shareLink.focus();
+    shareLink.select();
+  }
+});
+
 for (const entry of visualizers) {
-  const tile = document.createElement("button");
-  tile.type = "button";
+  const tile = document.createElement("a");
+  tile.href = visualizerLink(entry);
   tile.className = "visualizer-tile";
   const image = document.createElement("img");
   image.src = entry.thumbnail;
@@ -99,12 +147,18 @@ for (const entry of visualizers) {
   const label = document.createElement("span");
   label.textContent = entry.name;
   tile.append(image, label);
-  tile.addEventListener("click", () => chooseVisualizer(entry));
+  tile.addEventListener("click", (event) => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    chooseVisualizer(entry);
+  });
   tiles.append(tile);
 }
 
 function showPicker(message = "") {
   menu.setOpen(false);
+  $("sourceScreen").classList.add("is-hidden");
+  if (!active) syncVisualizerUrl();
   picker.classList.remove("is-hidden");
   pickerStatus.textContent = message;
   back.querySelector("span").textContent = active ? `Resume ${active.name}` : "Audio source";
@@ -115,8 +169,13 @@ function showPicker(message = "") {
 }
 
 function resumeVisualizer() {
+  $("sourceScreen").classList.add("is-hidden");
   picker.classList.add("is-hidden");
   $("currentVisualizer").textContent = active.name;
+  clearTimeout(copyTimer);
+  copyLink.textContent = "COPY LINK";
+  shareLink.hidden = true;
+  syncVisualizerUrl();
   lastTime = 0;
   showControls();
   $("menuButton").focus({ preventScroll: true });
@@ -258,7 +317,9 @@ async function requestMicrophonePermission() {
     permissionStep.hidden = true;
     deviceSelectionStep.hidden = false;
     $("setSourceButton").disabled = false;
-    status("Choose an input device and press SET.");
+    status(linkedVisualizer
+      ? `Press SET to start ${linkedVisualizer.name}.`
+      : "Choose an input device and press SET.");
   } catch (error) {
     if (requestId !== permissionRequestId) return;
     if (permissionStream) {
@@ -334,8 +395,16 @@ $("setSourceButton").addEventListener("click", async () => {
     const track = analyser.stream?.getAudioTracks()[0];
     const reuse = track?.readyState === "live" && connectedDeviceId === deviceId;
     const name = reuse ? selector.syncToStream(analyser.stream, deviceId) : await selectStream(deviceId);
-    $("sourceScreen").classList.add("is-hidden");
-    showPicker();
+    if (linkedVisualizer) {
+      // Keep the source screen visible while loading, without flashing the picker.
+      $("setSourceButton").disabled = true;
+      status(`Loading ${linkedVisualizer.name}…`);
+      await chooseVisualizer(linkedVisualizer);
+      linkedVisualizer = null;
+      $("setSourceButton").disabled = false;
+    } else {
+      showPicker();
+    }
     status(`Connected: ${name}`);
   } catch (error) {
     status(`Connection failed: ${sourceError(error)}`);

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#090b12" />
     <title>Audio Visualizer</title>
-    <link rel="stylesheet" href="./styles.css?v=picker-v1" />
+    <link rel="stylesheet" href="./styles.css?v=links-v1" />
     <script type="importmap">
       {
         "imports": {
@@ -122,6 +122,8 @@
             <span id="currentVisualizer"></span>
             <span>CHANGE</span>
           </button>
+          <button id="copyLink" type="button" aria-live="polite">COPY LINK</button>
+          <input id="shareLink" aria-label="Visualizer link to copy" readonly hidden />
         </section>
         <section>
           <h3>AUDIO SOURCE</h3>
@@ -139,6 +141,6 @@
         </button>
       </aside>
     </main>
-    <script type="module" src="./main.js?v=city-v2"></script>
+    <script type="module" src="./main.js?v=links-v1"></script>
   </body>
 </html>

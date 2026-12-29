@@ -357,7 +357,10 @@ select {
   display: block;
   overflow: hidden;
   padding: 0;
+  color: var(--txt);
+  text-decoration: none;
   background: var(--panel);
+  border: 1px solid var(--edge);
   border-radius: 10px;
   text-align: left;
   transition: border-color 150ms, background 150ms;
@@ -392,7 +395,7 @@ select {
   border-color: var(--accent);
   background: #1a2236;
 }
-.visualizer-picker button:focus-visible {
+.visualizer-picker :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
@@ -424,6 +427,15 @@ select {
   color: var(--accent);
   font-size: 12px;
   letter-spacing: 0.12em;
+}
+#shareLink {
+  width: 100%;
+  margin-top: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  padding: 10px;
+  background: var(--bg);
+  color: var(--txt);
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .visualizer-picker {
