@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#090b12" />
     <title>Audio Visualizer Gallery</title>
-    <link rel="stylesheet" href="./styles.css?v=gallery-v1" />
+    <link rel="stylesheet" href="./styles.css?v=gallery-first-v1" />
     <script type="importmap">
       {
         "imports": {
@@ -18,13 +18,24 @@
   <body>
     <main id="visualizerRoot" aria-label="Audio Visualizer Gallery">
       <div id="visualizerMount"></div>
-      <div id="sourceScreen" class="source-screen">
+      <div id="setupScreen" class="source-screen">
         <header class="gallery-header">
           <h1>AUDIO VISUALIZER <span>GALLERY</span></h1>
           <p>by <span>HB-STUDIO</span></p>
         </header>
-        <div class="source-card">
-          <h2>AUDIO SOURCE</h2>
+        <section id="visualizerScreen" class="visualizer-picker is-hidden" aria-labelledby="pickerTitle">
+          <h2 id="pickerTitle">SELECT VISUALIZER</h2>
+          <div id="visualizerTiles" class="visualizer-tiles"></div>
+          <p id="visualizerStatus" role="status" class="status"></p>
+          <button id="pickerBack" hidden type="button" class="back-button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 12H4m7-7-7 7 7 7" />
+            </svg>
+            <span>Resume</span>
+          </button>
+        </section>
+        <section id="sourceScreen" class="source-card is-hidden" aria-labelledby="sourceTitle">
+          <h2 id="sourceTitle" tabindex="-1">AUDIO SOURCE</h2>
           <div id="permissionStep" class="source-step">
             <p class="source-instructions">Please allow microphone access to continue.</p>
             <p id="permissionStatus" class="status" role="status" aria-live="polite">
@@ -43,21 +54,14 @@
             <button id="setSourceButton" class="primary" type="button" disabled>SET</button>
             <p id="sourceStatus" class="status" role="status" aria-live="polite"></p>
           </div>
-        </div>
-      </div>
-      <section id="visualizerScreen" class="source-screen is-hidden" aria-labelledby="pickerTitle">
-        <div class="visualizer-picker">
-          <h1 id="pickerTitle">SELECT VISUALIZER</h1>
-          <div id="visualizerTiles" class="visualizer-tiles"></div>
-          <p id="visualizerStatus" role="status" class="status"></p>
-          <button id="pickerBack" type="button">
+          <button id="sourceBack" type="button" class="back-button">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M20 12H4m7-7-7 7 7 7" />
             </svg>
-            <span>Audio source</span>
+            <span>Gallery</span>
           </button>
-        </div>
-      </section>
+        </section>
+      </div>
       <div id="menuHotspot" class="menu-hotspot">
         <button
           id="fullscreenButton"
@@ -145,6 +149,6 @@
         </button>
       </aside>
     </main>
-    <script type="module" src="./main.js?v=links-v1"></script>
+    <script type="module" src="./main.js?v=gallery-first-v1"></script>
   </body>
 </html>

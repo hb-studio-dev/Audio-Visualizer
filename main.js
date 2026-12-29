@@ -7,8 +7,10 @@ const $ = (id) => document.getElementById(id);
 const initial = $("initialDeviceSelect");
 const settings = $("settingsDeviceSelect");
 const selector = new AudioSelector([initial, settings]);
-const analyser = new AudioAnalyser();
-const menu = new SettingsMenu((values) => analyser.setSettings(values));
+let analyser = null;
+const menu = new SettingsMenu((values) => analyser?.setSettings(values));
+const setup = $("setupScreen");
+const source = $("sourceScreen");
 const mount = $("visualizerMount");
 const picker = $("visualizerScreen");
 const tiles = $("visualizerTiles");
@@ -17,9 +19,7 @@ const back = $("pickerBack");
 const copyLink = $("copyLink");
 const shareLink = $("shareLink");
 const appTitle = document.title;
-const requestedId = new URLSearchParams(location.search).get("v");
-let linkedVisualizer = visualizers.find((entry) => entry.id === requestedId);
-if (linkedVisualizer) document.title = `${linkedVisualizer.name} · ${appTitle}`;
+let selected = null;
 let renderer = null;
 let active = null;
 let selectionId = 0;
@@ -36,7 +36,6 @@ let permissionStream = null;
 let permissionRequestId = 0;
 let permissionGranted = false;
 let sourceChangeBusy = false;
-let connectedDeviceId = null;
 
 const fullscreenRoot = $("visualizerRoot");
 const fullscreenButton = $("fullscreenButton");
@@ -102,18 +101,47 @@ function visualizerLink(entry) {
   return url.href;
 }
 
-function syncVisualizerUrl() {
-  document.title = active ? `${active.name} · ${appTitle}` : appTitle;
+// Source setup and playback share one entry. Switching in the menu replaces it.
+function setRoute(entry, push = false) {
+  document.title = entry ? `${entry.name} · ${appTitle}` : appTitle;
   const url = new URL(location.href);
-  if (active) url.searchParams.set("v", active.id);
+  if (entry) url.searchParams.set("v", entry.id);
   else url.searchParams.delete("v");
-  if (url.href === location.href) return;
   try {
-    history.replaceState(history.state, "", url);
+    const state = { ...history.state, gallerySelection: Boolean(entry) };
+    if (push) history.pushState(state, "", url);
+    else history.replaceState(state, "", url);
   } catch (error) {
-    // Embedded browsers can restrict history changes. The copy button still works.
     console.warn("Could not update the visualizer URL:", error);
   }
+}
+
+function openRoute() {
+  const id = new URLSearchParams(location.search).get("v");
+  const entry = visualizers.find((item) => item.id === id);
+  if (!entry) {
+    setRoute(null);
+    showPicker();
+    return;
+  }
+  showSource(entry);
+}
+
+function showStep(step) {
+  menu.setOpen(false);
+  setup.classList.toggle("is-hidden", !step);
+  setup.classList.toggle("is-gallery", step === picker);
+  source.classList.toggle("is-hidden", step !== source);
+  picker.classList.toggle("is-hidden", step !== picker);
+  setup.scrollTop = 0;
+}
+
+function showSource(entry) {
+  selected = entry;
+  document.title = `${entry.name} · ${appTitle}`;
+  showStep(source);
+  $("sourceTitle").focus({ preventScroll: true });
+  requestMicrophonePermission();
 }
 
 let copyTimer;
@@ -150,32 +178,31 @@ for (const entry of visualizers) {
   tile.addEventListener("click", (event) => {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    chooseVisualizer(entry);
+    if (active) return chooseVisualizer(entry);
+    setRoute(entry, true);
+    showSource(entry);
   });
   tiles.append(tile);
 }
 
 function showPicker(message = "") {
-  menu.setOpen(false);
-  $("sourceScreen").classList.add("is-hidden");
-  if (!active) syncVisualizerUrl();
-  picker.classList.remove("is-hidden");
+  showStep(picker);
   pickerStatus.textContent = message;
-  back.querySelector("span").textContent = active ? `Resume ${active.name}` : "Audio source";
+  back.hidden = !active;
+  if (active) back.querySelector("span").textContent = `Resume ${active.name}`;
   for (const [index, tile] of Array.from(tiles.children).entries()) {
     tile.setAttribute("aria-current", String(visualizers[index] === active));
   }
-  (tiles.querySelector('[aria-current="true"]') || tiles.firstElementChild)?.focus();
+  if (active) tiles.querySelector('[aria-current="true"]')?.focus();
 }
 
 function resumeVisualizer() {
-  $("sourceScreen").classList.add("is-hidden");
-  picker.classList.add("is-hidden");
+  showStep(null);
   $("currentVisualizer").textContent = active.name;
   clearTimeout(copyTimer);
   copyLink.textContent = "COPY LINK";
   shareLink.hidden = true;
-  syncVisualizerUrl();
+  setRoute(active);
   lastTime = 0;
   showControls();
   $("menuButton").focus({ preventScroll: true });
@@ -206,19 +233,31 @@ async function chooseVisualizer(entry) {
   } catch (error) {
     if (id !== selectionId) return;
     console.error("Could not start visualizer:", error);
-    if (!renderer) mount.replaceChildren();
-    showPicker(`Could not start ${entry.name}. Check your connection and WebGL 2 support, or select another visualizer.`);
+    const message = `Could not start ${entry.name}. Check your connection and WebGL 2 support, or select another visualizer.`;
+    if (active) showPicker(message);
+    else returnToGallery(message);
   }
 }
 
 $("changeVisualizer").addEventListener("click", () => showPicker());
 back.addEventListener("click", () => {
   ++selectionId;
-  if (active) return resumeVisualizer();
-  picker.classList.add("is-hidden");
-  $("sourceScreen").classList.remove("is-hidden");
-  initial.focus();
+  if (active) resumeVisualizer();
 });
+
+let galleryMessage = "";
+function returnToGallery(message = "") {
+  galleryMessage = message;
+  if (history.state?.gallerySelection) {
+    history.back();
+  } else {
+    stopSession();
+    setRoute(null);
+    showPicker(message);
+    galleryMessage = "";
+  }
+}
+$("sourceBack").addEventListener("click", () => returnToGallery());
 
 function render(time) {
   if (!running) return;
@@ -243,8 +282,8 @@ function render(time) {
   } catch (error) {
     console.error("Visualizer render error:", error);
     const name = active.name;
-    releaseVisualizer();
-    showPicker(`${name} stopped. Try again or select another visualizer.`);
+    running = false;
+    returnToGallery(`${name} stopped. Try again or select another visualizer.`);
   }
 }
 
@@ -270,6 +309,10 @@ function sourceError(error) {
 }
 
 async function requestMicrophonePermission() {
+  permissionGranted = false;
+  permissionStep.hidden = false;
+  deviceSelectionStep.hidden = true;
+  $("setSourceButton").disabled = true;
   if (!navigator.mediaDevices?.getUserMedia || !navigator.mediaDevices?.enumerateDevices) {
     permissionStatus.textContent = "Microphone access requires HTTPS or localhost and a supported browser.";
     retryPermissionButton.hidden = true;
@@ -277,9 +320,6 @@ async function requestMicrophonePermission() {
   }
 
   const requestId = ++permissionRequestId;
-  permissionGranted = false;
-  permissionStep.hidden = false;
-  deviceSelectionStep.hidden = true;
   permissionStatus.textContent = "Please allow microphone access in your browser's permission prompt.";
   retryPermissionButton.hidden = true;
 
@@ -317,9 +357,7 @@ async function requestMicrophonePermission() {
     permissionStep.hidden = true;
     deviceSelectionStep.hidden = false;
     $("setSourceButton").disabled = false;
-    status(linkedVisualizer
-      ? `Press SET to start ${linkedVisualizer.name}.`
-      : "Choose an input device and press SET.");
+    status(`Press SET to start ${selected.name}.`);
   } catch (error) {
     if (requestId !== permissionRequestId) return;
     if (permissionStream) {
@@ -339,7 +377,7 @@ async function requestMicrophonePermission() {
 // Switch only after the chosen stream and audio graph are ready. An error
 // leaves the previous source running and the settings unchanged.
 async function selectStream(deviceId) {
-  if (sourceChangeBusy) return null;
+  const session = analyser;
   sourceChangeBusy = true;
   $("setSourceButton").disabled = true;
   $("applySourceButton").disabled = true;
@@ -353,14 +391,23 @@ async function selectStream(deviceId) {
       !deviceId || deviceId === "default" || deviceId === previewId
     );
     stream = canReusePreview ? preview : await selector.open(deviceId);
+    if (session !== analyser) {
+      stream.getTracks().forEach((track) => track.stop());
+      return null;
+    }
     try {
-      await analyser.useStream(stream);
+      await session.useStream(stream);
     } catch (error) {
       stream.getTracks().forEach((track) => track.stop());
       if (permissionStream === stream) permissionStream = null;
       throw error;
     }
 
+    // Back may have been pressed while opening a device or loading the worklet.
+    if (session !== analyser) {
+      session.stop();
+      return null;
+    }
     if (permissionStream && permissionStream !== stream) {
       permissionStream.getTracks().forEach((track) => track.stop());
     }
@@ -372,52 +419,54 @@ async function selectStream(deviceId) {
     } catch (error) {
       console.warn("Could not refresh audio inputs:", error);
     }
+    if (session !== analyser) return null;
     const name = selector.syncToStream(stream, deviceId);
-    connectedDeviceId = initial.value;
     if (!running) {
       running = true;
       rafId = requestAnimationFrame(render);
     }
     return name;
   } finally {
-    sourceChangeBusy = false;
-    $("setSourceButton").disabled = !permissionGranted;
-    $("applySourceButton").disabled = false;
+    if (session === analyser) {
+      sourceChangeBusy = false;
+      $("setSourceButton").disabled = !permissionGranted;
+      $("applySourceButton").disabled = false;
+    }
   }
 }
 
 retryPermissionButton.addEventListener("click", requestMicrophonePermission);
 $("setSourceButton").addEventListener("click", async () => {
-  if (sourceChangeBusy || !permissionGranted) return;
-  const deviceId = initial.value;
+  if (sourceChangeBusy || !permissionGranted || !selected || $("setSourceButton").disabled) return;
+  // A direct link has no gallery entry yet. Create it during the SET gesture
+  // so browsers keep it available to the Back and Forward buttons.
+  if (!history.state?.gallerySelection) {
+    setRoute(null);
+    setRoute(selected, true);
+  }
+  analyser ??= new AudioAnalyser(menu.values);
+  const session = analyser;
   status("Connecting to microphone…");
   try {
-    const track = analyser.stream?.getAudioTracks()[0];
-    const reuse = track?.readyState === "live" && connectedDeviceId === deviceId;
-    const name = reuse ? selector.syncToStream(analyser.stream, deviceId) : await selectStream(deviceId);
-    if (linkedVisualizer) {
-      // Keep the source screen visible while loading, without flashing the picker.
-      $("setSourceButton").disabled = true;
-      status(`Loading ${linkedVisualizer.name}…`);
-      await chooseVisualizer(linkedVisualizer);
-      linkedVisualizer = null;
-      $("setSourceButton").disabled = false;
-    } else {
-      showPicker();
-    }
-    status(`Connected: ${name}`);
+    const name = await selectStream(initial.value);
+    if (session !== analyser) return;
+    $("setSourceButton").disabled = true;
+    status(`Loading ${selected.name}…`);
+    await chooseVisualizer(selected);
+    if (session === analyser) status(`Connected: ${name}`);
   } catch (error) {
-    status(`Connection failed: ${sourceError(error)}`);
+    if (session === analyser) status(`Connection failed: ${sourceError(error)}`);
   }
 });
 $("applySourceButton").addEventListener("click", async () => {
-  if (sourceChangeBusy || !permissionGranted) return;
-  const deviceId = settings.value;
+  if (sourceChangeBusy || !permissionGranted || !active) return;
+  const session = analyser;
   status("Switching audio input…");
   try {
-    const name = await selectStream(deviceId);
-    status(`Connected: ${name}`);
+    const name = await selectStream(settings.value);
+    if (session === analyser) status(`Connected: ${name}`);
   } catch (error) {
+    if (session !== analyser) return;
     if (analyser.stream) selector.syncToStream(analyser.stream);
     status(`Switch failed: ${sourceError(error)} (Previous input remains active.)`);
   }
@@ -428,18 +477,31 @@ navigator.mediaDevices?.addEventListener?.("devicechange", () => {
     console.warn("Could not update the input device list:", error);
   });
 });
-window.addEventListener("pagehide", () => {
-  // An outstanding permission request is invalidated when the page closes.
+
+function stopSession() {
   ++permissionRequestId;
+  ++selectionId;
+  selected = null;
+  permissionGranted = false;
+  sourceChangeBusy = false;
   running = false;
   cancelAnimationFrame(rafId);
   permissionStream?.getTracks().forEach((track) => track.stop());
   permissionStream = null;
-  ++selectionId;
+  analyser?.stop();
+  analyser = null;
   releaseVisualizer();
-  analyser.stop();
-}, { once: true });
+}
 
-// Automatically show the browser's microphone permission prompt on load.
-// Browsers that require a click can use the fallback ALLOW MICROPHONE button.
-requestMicrophonePermission();
+window.addEventListener("popstate", () => {
+  stopSession();
+  openRoute();
+  pickerStatus.textContent = galleryMessage;
+  galleryMessage = "";
+});
+window.addEventListener("pagehide", stopSession);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) openRoute();
+});
+
+openRoute();
