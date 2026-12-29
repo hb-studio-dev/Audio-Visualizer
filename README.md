@@ -1,4 +1,4 @@
-# Audio Visualizer
+# Audio Visualizer Gallery
 
 A browser-based, microphone-driven audio visualizer. It uses Web Audio for
 analysis and a choice of renderers in `visualizers/` for the animation.
@@ -15,23 +15,24 @@ Then visit `http://localhost:8000`, or deploy the directory to an **HTTPS**
 site such as GitHub Pages. Opening `index.html` as a `file://` URL will not
 provide a reliable microphone-permission environment.
 
-## Microphone selection (updated)
+## Choose a visualizer and audio input
 
-1. On page load, the app calls `getUserMedia({ audio: ... })` automatically.
-   Allow microphone access in your browser's permission dialog.
-2. Before permission is granted, the input selector is **not shown**. If the
-   browser blocks automatic prompts, use the **ALLOW MICROPHONE** button. If
-   access was denied, change your browser's site permission and use **TRY AGAIN**.
-3. After permission, the app calls `enumerateDevices()` again while the
-   permission stream is still active. Available input device names appear in
-   the dropdown. Choose one and press **SET**.
-4. Select **Cloud** (particles) or **City** (a 3D neon scene) from the thumbnail
-   grid. **Audio source** returns to the input selector.
-5. To change the animation, open **SETTINGS → VISUALIZER → CHANGE**.
+1. Choose **Cloud** (particles) or **City** (a 3D neon scene) from the gallery.
+   Browsing the gallery does not request microphone access.
+2. On **AUDIO SOURCE**, allow microphone access. If the browser blocks the
+   prompt, use **ALLOW MICROPHONE**. If access was denied, change the site's
+   microphone permission and use **TRY AGAIN**.
+3. Choose an input and press **SET** to start your selection. The app keeps
+   the permission stream open while listing devices and reuses it when possible.
+4. To change the animation, open **SETTINGS → VISUALIZER → CHANGE**.
    Select a different tile or resume the current one. Switching keeps the
    microphone stream, analysis settings and fullscreen state.
-6. To switch inputs later, open **SETTINGS → AUDIO SOURCE**, choose a device,
+5. To switch inputs later, open **SETTINGS → AUDIO SOURCE**, choose a device,
    then press **SWITCH SOURCE**.
+
+Use **Gallery** on the audio source screen or the browser's **Back** button
+after starting a visualizer to return to the gallery and release the microphone.
+**Forward** opens audio setup for the last selected visualizer.
 
 A device switch uses `deviceId: { exact: ... }`. If the new input cannot be
 opened, the previously connected input keeps running. The selected device is
@@ -48,9 +49,9 @@ the browser; their language may depend on the operating system or drivers.
 - [Cloud](https://hb-studio-dev.github.io/Audio-Visualizer/?v=cloud)
 - [City](https://hb-studio-dev.github.io/Audio-Visualizer/?v=city)
 
-Open a link, allow microphone access, choose an input and press **SET** to
-start that visualizer directly. The [home page](https://hb-studio-dev.github.io/Audio-Visualizer/)
-and unrecognized IDs still show the picker after **SET**.
+Shared links open audio setup for the selected visualizer. Choose an input
+and press **SET** to start it. The [home page](https://hb-studio-dev.github.io/Audio-Visualizer/)
+and unrecognized IDs open the gallery.
 
 Copy a tile's link from the browser's context menu or use **SETTINGS →
 VISUALIZER → COPY LINK** while it runs. If clipboard access is blocked, the

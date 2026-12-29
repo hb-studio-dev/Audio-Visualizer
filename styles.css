@@ -71,10 +71,12 @@ select {
   background: rgba(9, 11, 18, 0.98);
   padding: 20px;
 }
-.source-screen.is-hidden {
+.source-screen.is-hidden,
+.source-screen .is-hidden,
+.source-screen [hidden] {
   display: none;
 }
-#sourceScreen {
+#setupScreen {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   row-gap: clamp(32px, 7vh, 80px);
@@ -116,7 +118,10 @@ select {
   width: min(100%, 420px);
   text-align: center;
 }
-.source-card h2 {
+#sourceTitle:focus {
+  outline: none;
+}
+.source-screen h2 {
   margin: 0 0 18px;
   padding-left: 0.24em;
   font-size: clamp(18px, 2.2vw, 26px);
@@ -350,11 +355,6 @@ select {
 .detection-lamp { display: inline-block; width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; background: #303846; border: 1px solid #5c6573; box-shadow: inset 0 1px 2px #0008; transition: none; }
 .detection-lamp.is-lit { background: #ff4444; border-color: #ff8888; box-shadow: 0 0 5px #ff3333, 0 0 12px #ff333388; }
 
-/* Keep the device picker hidden until microphone access has succeeded. */
-.source-step[hidden],
-.source-card [hidden] {
-  display: none !important;
-}
 .source-instructions {
   margin: 12px 0 0;
   color: var(--muted);
@@ -368,7 +368,7 @@ select {
   margin-top: 20px;
 }
 @media (max-height: 540px) {
-  #sourceScreen {
+  #setupScreen {
     padding-block: 3.5vh;
     row-gap: 18px;
   }
@@ -381,7 +381,7 @@ select {
   .gallery-header p {
     margin-top: 5px;
   }
-  .source-card h2 {
+  .source-screen h2 {
     font-size: 17px;
     margin-bottom: 8px;
   }
@@ -396,26 +396,22 @@ select {
     padding: 11px;
   }
   .source-card .status {
-    margin-bottom: 0;
+    margin: 6px 0 0;
   }
 }
 
-/* The picker shares the source screen's full-screen layout and control visibility. */
-#visualizerScreen {
+/* Leave room for the gallery title and two stacked tiles on narrow screens. */
+#setupScreen.is-gallery {
   background: var(--bg);
-  overflow-y: auto;
-  grid-template-columns: minmax(0, 1fr);
-  padding-block: clamp(16px, 4vh, 48px);
+  row-gap: clamp(20px, 4vh, 56px);
+  padding-block: clamp(24px, 7vh, 104px) clamp(18px, 5vh, 68px);
 }
 .visualizer-picker {
   width: min(100%, 920px);
   text-align: center;
 }
-.visualizer-picker h1 {
-  margin: 0 0 clamp(24px, 5vh, 48px);
-  font-size: clamp(18px, 3.5vw, 32px);
-  font-weight: 400;
-  letter-spacing: 0.19em;
+.visualizer-picker h2 {
+  margin-bottom: clamp(18px, 3.5vh, 36px);
 }
 .visualizer-tiles {
   display: grid;
@@ -464,7 +460,8 @@ select {
   border-color: var(--accent);
   background: #1a2236;
 }
-.visualizer-picker :focus-visible {
+.visualizer-tile:focus-visible,
+.back-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
@@ -473,7 +470,8 @@ select {
   margin: 14px 0 0;
   font-size: 14px;
 }
-#pickerBack {
+.back-button {
+  margin-top: 12px;
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -482,14 +480,14 @@ select {
   color: var(--muted);
   font-size: 14px;
 }
-#pickerBack svg {
+.back-button svg {
   width: 18px;
   height: 18px;
   stroke: currentColor;
   stroke-width: 1.6;
   fill: none;
 }
-#pickerBack:hover {
+.back-button:hover {
   color: var(--txt);
 }
 #changeVisualizer span:last-child {
@@ -506,23 +504,59 @@ select {
   background: var(--bg);
   color: var(--txt);
 }
-@media (max-height: 480px) and (orientation: landscape) {
+#visualizerStatus:empty {
+  display: none;
+}
+@media (max-width: 605px) {
   .visualizer-picker {
-    max-width: 168vh;
+    max-width: max(280px, 46vh);
+  }
+  .visualizer-tile span {
+    padding: 12px 16px;
+    font-size: 17px;
+  }
+}
+@media (max-width: 605px) and (max-height: 720px) {
+  #setupScreen.is-gallery {
+    padding-block: 3vh;
+    row-gap: 20px;
+  }
+  .visualizer-picker h2 {
+    margin-bottom: 16px;
+  }
+}
+@media (max-height: 540px) and (orientation: portrait) {
+  .visualizer-tile img {
+    max-height: 22vh;
+  }
+}
+@media (max-height: 350px) {
+  #deviceSelectionStep .source-instructions {
+    display: none;
+  }
+}
+@media (max-height: 540px) {
+  #setupScreen.is-gallery {
+    padding-block: 12px;
+    row-gap: 16px;
+  }
+  .back-button {
+    margin-top: 0;
+    padding: 6px 12px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .visualizer-picker {
+    max-width: min(920px, 142vh);
   }
   .visualizer-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .visualizer-picker h1 {
-    font-size: 18px;
-    margin-bottom: 16px;
+  .visualizer-picker h2 {
+    margin-bottom: 12px;
   }
   .visualizer-tile span {
     font-size: 16px;
     padding: 10px 14px;
-  }
-  #visualizerStatus:empty {
-    min-height: 0;
-    margin-top: 6px;
   }
 }
